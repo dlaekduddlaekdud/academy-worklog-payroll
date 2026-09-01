@@ -2,6 +2,8 @@
 
 역할과 시점에 따라 시급이 달라지는 학원 근무자의 급여를, 과거 기록을 오염시키지 않고 정산하는 사내 웹 서비스.
 
+**배포 주소:** [academy-worklog-payroll.vercel.app](https://academy-worklog-payroll.vercel.app/login)
+
 ---
 
 ## 왜 만들었나
