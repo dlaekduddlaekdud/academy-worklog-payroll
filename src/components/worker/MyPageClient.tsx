@@ -3,7 +3,7 @@
 // 마이페이지 클라이언트 컴포넌트
 // 좌측: 내 근무 달력 (work_logs), 우측: 판교관 전체 근무 달력 (Notion API)
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight, User, Clock, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -64,6 +64,17 @@ function formatHours(hours: number): string {
   return `${h}시간 ${m}분`;
 }
 
+async function fetchNotionSchedule(
+  year: number,
+  month: number,
+  signal: AbortSignal
+): Promise<NotionScheduleEntry[]> {
+  const res = await fetch(`/api/notion/schedule?year=${year}&month=${month}`, { signal });
+  if (!res.ok) throw new Error("일정 조회 실패");
+  const data = (await res.json()) as { entries: NotionScheduleEntry[] };
+  return data.entries;
+}
+
 interface MyPageClientProps {
   workerName: string;
   initialWorkLogs: WorkLog[];
@@ -83,27 +94,32 @@ export function MyPageClient({
 }: MyPageClientProps) {
   const [year, setYear] = useState(initialYear);
   const [month, setMonth] = useState(initialMonth);
-  const [notionEntries, setNotionEntries] = useState<NotionScheduleEntry[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [schedule, setSchedule] = useState<{
+    key: string;
+    entries: NotionScheduleEntry[];
+  } | null>(null);
 
-  // 월 변경 시 Notion 일정 재조회
-  const fetchNotionSchedule = useCallback(async (y: number, m: number) => {
-    setIsLoading(true);
-    try {
-      const res = await fetch(`/api/notion/schedule?year=${y}&month=${m}`);
-      if (!res.ok) throw new Error("일정 조회 실패");
-      const data = (await res.json()) as { entries: NotionScheduleEntry[] };
-      setNotionEntries(data.entries);
-    } catch {
-      setNotionEntries([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const scheduleKey = `${year}-${month}`;
+  const isLoading = schedule?.key !== scheduleKey;
+  const notionEntries = schedule?.key === scheduleKey ? schedule.entries : [];
 
   useEffect(() => {
-    fetchNotionSchedule(year, month);
-  }, [year, month, fetchNotionSchedule]);
+    // 월을 빠르게 넘길 때 늦게 도착한 이전 달 응답이 현재 달을 덮어쓰지 않게 한다.
+    const controller = new AbortController();
+
+    async function loadSchedule() {
+      let entries: NotionScheduleEntry[] = [];
+      try {
+        entries = await fetchNotionSchedule(year, month, controller.signal);
+      } catch {
+        // 일정 조회에 실패해도 나머지 화면은 쓸 수 있도록 빈 달력을 보여준다.
+      }
+      if (!controller.signal.aborted) setSchedule({ key: `${year}-${month}`, entries });
+    }
+
+    void loadSchedule();
+    return () => controller.abort();
+  }, [year, month]);
 
   const handlePrevMonth = () => {
     if (month === 1) {

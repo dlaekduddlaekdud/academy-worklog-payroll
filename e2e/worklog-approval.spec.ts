@@ -30,15 +30,15 @@ test("근무자가 제출한 기록을 관리자가 승인한다", async ({ page
   await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
   await page.goto("/admin/work-logs");
 
-  const row = rowByTime(page, START, END).first();
-  await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "승인" }).click();
+  // 같은 날 다시 실행하면 이미 승인된 같은 시간대 기록이 남아 있으므로 대기 중인 행만 고른다.
+  const pendingRows = rowByTime(page, START, END).filter({ hasText: "대기중" });
+  await expect(pendingRows.first()).toBeVisible();
+  const pendingCount = await pendingRows.count();
+  await pendingRows.first().getByRole("button", { name: "승인" }).click();
 
-  // 승인 처리가 끝나 상태 배지가 바뀔 때까지 기다린다.
-  // 여기서 기다리지 않고 로그아웃하면 서버 액션이 끝나기 전에 세션이 끊긴다.
   // 상태 배지가 "대기중" -> "승인"으로 바뀔 때까지 기다린다. 여기서 기다리지
   // 않고 로그아웃하면 서버 액션이 끝나기 전에 세션이 끊긴다.
-  await expect(row).not.toContainText("대기중", { timeout: 15000 });
+  await expect(pendingRows).toHaveCount(pendingCount - 1, { timeout: 15000 });
 
   // 근무자 화면에서도 승인 상태로 보이고, 수정 버튼이 사라져야 한다.
   await logout(page);
