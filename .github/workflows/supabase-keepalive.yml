@@ -1,0 +1,32 @@
+name: Supabase 정지 방지
+
+on:
+  schedule:
+    # 무료 플랜은 7일 동안 사용이 없으면 정지되므로, 한 번 실패해도 여유가 있도록 3일마다 조회한다.
+    - cron: "17 0 */3 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  query-database:
+    name: DB 조회
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: profiles 테이블 조회
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::SUPABASE_URL과 SUPABASE_ANON_KEY 시크릿을 등록해야 합니다."
+            exit 1
+          fi
+
+          # 비로그인 조회라 RLS가 빈 배열을 돌려주지만, 쿼리는 DB에서 실제로 실행된다.
+          curl --fail --silent --show-error --output /dev/null \
+            --max-time 30 --retry 3 --retry-delay 10 --retry-all-errors \
+            --header "apikey: $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/rest/v1/profiles?select=user_id&limit=1"
+          echo "DB 조회 성공"
